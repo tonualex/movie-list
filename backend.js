@@ -1,5 +1,5 @@
-// Movie list backend. Paste this whole file into Extensions > Apps Script in a
-// Google Sheet and deploy it as a web app (steps in README.md).
+// Movie list backend. Paste this whole file into a new project at script.new and
+// deploy it as a web app (setup.html has the steps). It makes its own Google Sheet.
 // The page also loads this file in practice mode, so both run the same rules.
 
 // Optional. If set, only people who know this code can create a screening.
@@ -196,9 +196,15 @@ function reply(data) {
 }
 
 function sheetStore() {
-  const book = SpreadsheetApp.getActiveSpreadsheet();
+  // Uses the sheet the script was opened from, or the one it made earlier.
+  const props = PropertiesService.getScriptProperties(), saved = props.getProperty('SHEET_ID');
+  let book = SpreadsheetApp.getActiveSpreadsheet() || (saved ? SpreadsheetApp.openById(saved) : null);
   const table = (name, cols, numbers) => {
     const open = () => {
+      if (!book) {
+        book = SpreadsheetApp.create('Movie List data');
+        props.setProperty('SHEET_ID', book.getId());
+      }
       let sheet = book.getSheetByName(name);
       if (!sheet) {
         sheet = book.insertSheet(name);
@@ -211,7 +217,7 @@ function sheetStore() {
     const write = (sheet, row, items) => sheet.getRange(row, 1, items.length, cols.length).setNumberFormat('@').setValues(items.map(o => cols.map(c => String(o[c]))));
     return {
       all() {
-        const sheet = book.getSheetByName(name);
+        const sheet = book && book.getSheetByName(name);
         if (!sheet || sheet.getLastRow() < 2) return [];
         return sheet.getRange(2, 1, sheet.getLastRow() - 1, cols.length).getDisplayValues().map((r, i) => {
           const o = {};

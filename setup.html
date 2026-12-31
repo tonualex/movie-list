@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Setup · Movie List</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+@font-face{font-family:Saira;font-weight:400 600;font-display:swap;src:url(fonts/saira-latin.woff2) format('woff2')}
+@font-face{font-family:'Saira Condensed';font-weight:800;font-display:swap;src:url(fonts/saira-condensed-800-latin.woff2) format('woff2')}
+:root{color-scheme:light dark;--bg:#fff;--ink:#21143a;--soft:#665c78;--line:#ded9e6;--field:#fff;--panel:#f4f1f8;--sun:#ffc21a;--on-sun:#21143a;--btn:#21143a;--on-btn:#fff;--ok:#08703c;--due:#b3261e}
+@media (prefers-color-scheme:dark){:root{--bg:#160e27;--ink:#f3eefb;--soft:#b3a8c6;--line:#3d3156;--field:#20163a;--panel:#20163a;--btn:#ffc21a;--on-btn:#21143a;--ok:#5fd896;--due:#ff9d94}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.45 Saira,system-ui,sans-serif;-webkit-text-size-adjust:100%}
+.wrap{max-width:600px;margin:0 auto;padding:0 18px}
+main{padding-bottom:64px!important}
+h1,h2,.big{font-family:'Saira Condensed','Arial Narrow',sans-serif;font-weight:800;line-height:1;margin:0;overflow-wrap:anywhere}
+h1{font-size:clamp(44px,14vw,84px);line-height:.92;text-wrap:balance}
+h2{font-size:28px}
+p{margin:0}
+header{background:var(--sun);color:var(--on-sun);padding:22px 0 24px}
+header .facts{margin-top:18px;display:grid;gap:2px;font-weight:500}
+header .facts b{font-weight:600}
+header .note{margin-top:12px}
+header a{color:inherit}
+section{padding-top:30px}
+.soft{color:var(--soft);font-size:15px}
+.stack{display:grid;gap:14px;margin-top:14px}
+label{display:grid;gap:5px;font-weight:500;font-size:15px}
+input,textarea,select{font:inherit;font-size:17px;color:var(--ink);background:var(--field);border:1.5px solid var(--soft);border-radius:8px;padding:11px 12px;width:100%;min-width:0;min-height:48px}
+textarea{resize:vertical;min-height:130px}
+
+button,.btn{font:inherit;font-weight:600;font-size:18px;background:var(--btn);color:var(--on-btn);border:0;border-radius:8px;min-height:54px;padding:10px 16px;width:100%;cursor:pointer;text-align:center;text-decoration:none;display:flex;align-items:center;justify-content:center}
+:focus-visible{outline:3px solid #7c4dff;outline-offset:2px}
+ul{margin:0;padding-left:22px;display:grid;gap:8px}
+#said:empty,#checked:empty{display:none}
+</style></head><body>
+<header><div class="wrap"><h1>Setup</h1><p class="facts">Do this once, with your own Google account. It works on a phone.</p></div></header>
+<main class="wrap">
+<section><h2>1. Copy the code</h2><div class="stack">
+<label>Choose an organiser code<input id="code" autocomplete="off" autocapitalize="none" maxlength="40"></label>
+<p class="soft">Organisers type this to create a list. It stays on this phone and in your Google account.</p>
+<button id="copy">Copy the code</button><p id="said" role="status"></p></div></section>
+<section><h2>2. Paste it into Google</h2><div class="stack">
+<a class="btn" href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">Open Google Apps Script</a>
+<ul><li>Delete the few lines that are there.</li><li>Press and hold, then paste.</li><li>Tap the save icon above the code.</li></ul>
+<p class="soft">Screen looks wrong? In Chrome, open the ⋮ menu and turn on Desktop site.</p></div></section>
+<section><h2>3. Deploy it</h2><div class="stack"><ul>
+<li>Tap <b>Deploy</b>, then <b>New deployment</b>.</li><li>Tap the gear icon and choose <b>Web app</b>.</li><li>Execute as: <b>Me</b>.</li><li>Who has access: <b>Anyone</b>.</li><li>Tap <b>Deploy</b>, then <b>Authorize access</b>.</li><li>If Google says it hasn’t verified the app, tap <b>Advanced</b>, then <b>Go to</b> your project. It is your own script.</li><li>Copy the <b>Web app</b> address. It ends in <b>/exec</b>.</li></ul></div></section>
+<section><h2>4. Check the address</h2><div class="stack">
+<label>Web app address<input id="url" type="url" autocomplete="off" placeholder="https://script.google.com/…/exec"></label>
+<button id="check">Check it</button><p id="checked" role="status"></p></div></section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const say = (el, text, ok) => { el.textContent = text; el.style.color = ok ? 'var(--ok)' : 'var(--due)'; el.style.fontWeight = 600; };
+// Loaded early, because some phones only allow copying straight after a tap.
+let source = '';
+fetch('backend.js').then(r => { if (!r.ok) throw 0; return r.text(); }).then(t => { source = t; }).catch(() => say($('said'), 'The code did not load. Reload this page.'));
+$('copy').onclick = async () => {
+  const code = $('code').value.trim();
+  if (!code) { say($('said'), 'Choose an organiser code first.'); return $('code').focus(); }
+  if (!source) return say($('said'), 'Still loading. Try again in a moment.');
+  const text = source.replace("ORGANISER_CODE = ''", () => 'ORGANISER_CODE = ' + JSON.stringify(code));
+  try { await navigator.clipboard.writeText(text); say($('said'), '✅ Copied. Go to step 2.', true); }
+  catch { say($('said'), 'Your browser blocked copying. Open this page in Chrome or Safari.'); }
+};
+$('check').onclick = async () => {
+  const url = $('url').value.trim();
+  if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)) return say($('checked'), 'The address should start with https://script.google.com and end in /exec.');
+  $('check').disabled = true; say($('checked'), 'Checking…', true);
+  try {
+    const r = await (await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: '{"action":"get","id":"check"}' })).json();
+    if (!/not found/.test(r.error || '')) throw 0;
+    say($('checked'), '✅ It works. Send this address to Claude.', true);
+  } catch { say($('checked'), 'No answer from that address. Check that “Who has access” is set to Anyone.'); }
+  $('check').disabled = false;
+};
+</script></body></html>

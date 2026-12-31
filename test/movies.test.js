@@ -80,3 +80,12 @@ test('reads both WhatsApp styles', () => {
   assert.deepEqual(b.movie, { title: 'Second Film 3', date: '2027-05-30', theatre: 'Verdi', time: '19:15', price: 13.5, bizum: '600000001' });
   assert.deepEqual(b.people, [{ name: 'Asha Rao', size: 2, paid: true }, { name: 'Bala', size: 3, paid: false }]);
 });
+
+test('a script with no sheet makes one, once', () => {
+  const g = fakeGoogle({ standalone: true });
+  assert.match(g.post({ action: 'get', id: 'x' }).error, /not found/);
+  assert.equal(g.made.length, 0);
+  const id = g.post({ action: 'create', movie }).movie.id;
+  assert.equal(g.post({ action: 'join', id, device: A, name: 'Asha', size: 2 }).people.length, 1);
+  assert.equal(g.made.length, 1);
+});

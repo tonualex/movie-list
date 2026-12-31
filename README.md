@@ -8,11 +8,9 @@ The site does not touch any money and cannot see Bizum payments. "Paid" is what 
 
 Until this is done the site runs in practice mode, and lists stay on one phone.
 
-1. Create a new Google Sheet, for example "Movie List data". Keep it private.
-2. In the sheet, open **Extensions > Apps Script**. Delete what is there and paste all of `backend.js`.
-3. Recommended: put a code between the quotes in `ORGANISER_CODE = ''`, so only organisers can create lists. Change it only in Apps Script, because this repository is public.
-4. Press **Deploy > New deployment**, choose type **Web app**, set "Execute as" to **Me** and "Who has access" to **Anyone**, then deploy and allow access.
-5. Copy the web app address (it ends in `/exec`) into `const API = ''` in `index.html`.
+Open `setup.html` on the site and follow the steps. It copies `backend.js` with your organiser code filled in, and works on a phone. The script makes its own private Google Sheet, "Movie List data", when the first list is created.
+
+Then put the web app address (it ends in `/exec`) into `const API = ''` in `index.html`. Never put the organiser code in this repository, because it is public.
 
 If you change the script later, use **Deploy > Manage deployments > Edit > New version**, so the address stays the same.
 
@@ -28,5 +26,6 @@ If you change the script later, use **Deploy > Manage deployments > Edit > New v
 
 - `index.html`: the page
 - `whatsapp.js`: reads and writes the WhatsApp messages
+- `setup.html`: the setup steps
 - `backend.js`: the rules and the Google Sheet storage
 - `node --test`: runs the tests

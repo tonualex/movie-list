@@ -1,7 +1,7 @@
 // A small stand-in for the Google Apps Script services backend.js uses.
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm'), crypto = require('node:crypto');
 
-module.exports = function fakeGoogle({ code = '' } = {}) {
+module.exports = function fakeGoogle({ code = '', standalone = false } = {}) {
   const sheets = {};
   const makeSheet = () => {
     const rows = [];
@@ -23,14 +23,17 @@ module.exports = function fakeGoogle({ code = '' } = {}) {
       },
     };
   };
+  const props = {}, made = [];
+  const book = { getId: () => 'sheet1', getSheetByName: n => sheets[n] || null, insertSheet: n => (sheets[n] = makeSheet()) };
   const ctx = vm.createContext({
     console, Utilities: { getUuid: () => crypto.randomUUID() },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: t => ({ text: t, setMimeType() { return this; } }) },
-    SpreadsheetApp: { flush() {}, getActiveSpreadsheet: () => ({ getSheetByName: n => sheets[n] || null, insertSheet: n => (sheets[n] = makeSheet()) }) },
+    SpreadsheetApp: { flush() {}, getActiveSpreadsheet: () => standalone ? null : book, create: n => { made.push(n); return book; }, openById: id => { if (id !== 'sheet1') throw new Error('No such sheet'); return book; } },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },
   });
   const src = fs.readFileSync(path.join(__dirname, '../backend.js'), 'utf8').replace("ORGANISER_CODE = ''", 'ORGANISER_CODE = ' + JSON.stringify(code));
   vm.runInContext(src, ctx);
   const post = body => JSON.parse(ctx.doPost({ postData: { contents: typeof body === 'string' ? body : JSON.stringify(body) } }).text);
-  return { post, sheets };
+  return { post, sheets, made };
 };
