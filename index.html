@@ -279,7 +279,7 @@ function youHtml() {
       <div class="step"><span><small>Send by Bizum</small><b>${money(due)}</b></span></div>
       <div class="step"><span><small>To${m.organiser ? ' ' + esc(m.organiser) : ''}</small><b>${esc(m.bizum)}</b></span><button class="small" data-copy="${esc(m.bizum)}">Copy number</button></div>
       <div class="step"><span><small>Write this in the Bizum message</small><b>${esc(ref)}</b></span><button class="small" data-copy="${esc(ref)}">Copy text</button></div>
-      <p class="err" role="alert"></p><button class="main" data-paid="${esc(p.id)}">I’ve paid ${money(due)}</button></div>${change}</div>`;
+      <p class="err" role="alert"></p><button class="main" data-paid="${esc(p.id)}">I’ve paid ${money(due)}</button><p class="soft">Paying later? Your place is saved. Open this same link again on this phone, then tap “I’ve paid”.</p></div>${change}</div>`;
   }).join('');
   if (m.closed) return h || (admin ? '' : '<h2>The list is closed</h2><p class="stack">Message the organiser if you still want to come.</p>');
   if (left < 1) return h || (admin ? '' : '<h2>All seats are taken</h2><p class="stack">Message the organiser if you still want to come.</p>');
@@ -341,6 +341,7 @@ function listHtml() {
   const paid = people.reduce((n, p) => n + p.paid, 0), total = headcount(people);
   return `<h2>${total} ${total === 1 ? 'person' : 'people'} coming</h2><p class="soft" style="margin-top:6px">${people.length ? `${paid} paid${m.seats ? `, ${Math.max(0, m.seats - total)} seats left` : ''}` : 'No names yet.'}</p>
   ${people.some(p => p.free) && !haveMine && !admin ? '<p style="margin-top:10px">Already on the list? Tap “That’s me” next to your name.</p>' : ''}
+  ${people.some(p => !p.free && !isPaid(p)) && !haveMine && !admin ? '<p class="soft" style="margin-top:10px">Added your name on another phone or browser? Open the link there to mark it as paid, or ask the organiser to do it.</p>' : ''}
   <ol>${people.map((p, i) => {
     const got = p.received >= p.size;
     let st = got ? '<span class="ok">✅ Received</span>' : isPaid(p) ? '<span class="ok">✅ Paid</span>' : `<span class="due">${p.paid ? 'Owes ' + money((p.size - p.paid) * m.price) : 'Not paid'}</span>`;
