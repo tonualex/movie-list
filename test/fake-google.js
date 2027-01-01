@@ -23,13 +23,14 @@ module.exports = function fakeGoogle({ code = '', standalone = false } = {}) {
       },
     };
   };
-  const props = {}, made = [];
+  const props = {}, made = [], cache = {};
   const book = { getId: () => 'sheet1', getSheetByName: n => sheets[n] || null, insertSheet: n => (sheets[n] = makeSheet()) };
   const ctx = vm.createContext({
     console, Utilities: { getUuid: () => crypto.randomUUID() },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: t => ({ text: t, setMimeType() { return this; } }) },
     SpreadsheetApp: { flush() {}, getActiveSpreadsheet: () => standalone ? null : book, create: n => { made.push(n); return book; }, openById: id => { if (id !== 'sheet1') throw new Error('No such sheet'); return book; } },
+    CacheService: { getScriptCache: () => ({ get: k => cache[k] || null, put: (k, v) => { cache[k] = v; } }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },
   });
   const src = fs.readFileSync(path.join(__dirname, '../backend.js'), 'utf8').replace("ORGANISER_CODE = ''", 'ORGANISER_CODE = ' + JSON.stringify(code));

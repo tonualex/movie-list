@@ -10,6 +10,9 @@ const MOVIE_COLS = ['id', 'key', 'title', 'date', 'time', 'theatre', 'price', 'b
 const PERSON_COLS = ['movie', 'id', 'device', 'name', 'size', 'paid', 'received', 'created'];
 const MAX_PARTY = 20;
 const MAX_ROWS = 400;
+// A name the organiser added, later taken with "That's me". That person can pay
+// and change the party size, but not rename or remove it.
+const CLAIMED = 'c:';
 
 class Problem extends Error {}
 
@@ -19,21 +22,28 @@ function handle(req, store) {
   if (req.action === 'create') return createMovie(req, store);
   const movie = store.movie(String(req.id || ''));
   if (!movie) throw new Problem('This list was not found. Ask the organiser for the link again.');
-  const admin = !!req.key && req.key === movie.key;
+  const admin = typeof req.key === 'string' && req.key.length > 20 && req.key === movie.key;
   const device = cleanDevice(req.device);
   const people = store.people(movie.id);
 
   if (req.action !== 'get') {
-    const action = { edit: editMovie, join, update: updatePerson, claim, remove: removePerson }[req.action];
-    if (!action) throw new Problem('Unknown request.');
+    const actions = { edit: editMovie, join, update: updatePerson, claim, release, remove: removePerson };
+    if (!Object.prototype.hasOwnProperty.call(actions, String(req.action))) throw new Problem('Unknown request.');
+    const action = actions[req.action];
+    // Stops scripts from flooding a list. The organiser is never held back.
+    if (!admin) slowDown('list' + movie.id, 150);
     action({ req, store, movie, admin, device, people });
   }
   return view(movie, store.people(movie.id), admin, device);
 }
 
 function createMovie(req, store) {
-  if (ORGANISER_CODE && req.code !== ORGANISER_CODE) return { needCode: true, wrong: !!req.code };
-  const movie = Object.assign({ id: 'm' + randomId(9), key: 'k' + randomId(24), closed: '', created: new Date().toISOString() }, cleanMovie(req.movie || {}));
+  if (ORGANISER_CODE) {
+    if (!req.code) return { needCode: true, wrong: false };
+    slowDown('code', 20);
+    if (req.code !== ORGANISER_CODE) return { needCode: true, wrong: true };
+  }
+  const movie = Object.assign({ id: 'm' + randomId(18), key: 'k' + randomId(24), closed: '', created: new Date().toISOString() }, cleanMovie(req.movie || {}));
   const people = (Array.isArray(req.people) ? req.people : []).slice(0, MAX_ROWS).map(p => {
     const size = cleanSize(p.size);
     return newPerson(movie.id, '', cleanName(p.name), size, p.paid ? size : 0);
@@ -54,7 +64,7 @@ function join({ req, store, movie, admin, device, people }) {
   if (!device) throw new Problem('Please reload the page and try again.');
   const name = cleanName(req.name), size = cleanSize(req.size);
   // A repeated tap or a retry after a lost reply must not add the person twice.
-  if (!admin && people.some(p => p.device === device && p.name.toLowerCase() === name.toLowerCase())) return;
+  if (!admin && people.some(p => isMine(p, device) && p.name.toLowerCase() === name.toLowerCase())) return;
   if (movie.closed && !admin) throw new Problem('This list is closed. Message the organiser.');
   if (people.length >= MAX_ROWS) throw new Problem('This list is full.');
   checkSeats(movie, people, size);
@@ -63,8 +73,14 @@ function join({ req, store, movie, admin, device, people }) {
 
 function updatePerson({ req, store, movie, admin, device, people }) {
   const p = findPerson(people, req.person);
-  if (!admin && !(device && p.device === device)) throw new Problem('Only this person or the organiser can change this.');
-  if ('name' in req) p.name = cleanName(req.name);
+  if (!admin && !isMine(p, device)) throw new Problem('Only this person or the organiser can change this.');
+  // The organiser confirms what was on their screen. If it changed since, they look again.
+  if ('seen' in req && req.seen !== p.size) throw new Problem(p.name + ' just changed this to ' + p.size + '. Check the amount again.');
+  if ('name' in req) {
+    const name = cleanName(req.name);
+    if (name !== p.name && !admin && p.device.startsWith(CLAIMED)) throw new Problem('The organiser added this name. Message them to change it.');
+    p.name = name;
+  }
   if ('size' in req) {
     const size = cleanSize(req.size);
     if (size !== p.size && !admin) {
@@ -88,15 +104,25 @@ function updatePerson({ req, store, movie, admin, device, people }) {
 function claim({ req, store, device, people }) {
   const p = findPerson(people, req.person);
   if (!device) throw new Problem('Please reload the page and try again.');
-  if (p.device && p.device !== device) throw new Problem('Someone already said this is them. Message the organiser.');
-  p.device = device;
+  if (isMine(p, device)) return;
+  if (p.device) throw new Problem('Someone already said this is them. Message the organiser.');
+  p.device = CLAIMED + device;
+  store.savePerson(p);
+}
+
+// Undoes "That's me", after a wrong tap or when someone changes phone.
+function release({ req, store, admin, people }) {
+  needAdmin(admin);
+  const p = findPerson(people, req.person);
+  p.device = '';
   store.savePerson(p);
 }
 
 function removePerson({ req, store, admin, device, people }) {
   const p = people.find(x => x.id === req.person);
   if (!p) return;
-  if (!admin && !(device && p.device === device)) throw new Problem('Only this person or the organiser can do this.');
+  if (!admin && !isMine(p, device)) throw new Problem('Only this person or the organiser can do this.');
+  if (!admin && p.device.startsWith(CLAIMED)) throw new Problem('The organiser added this name. Message them to cancel.');
   if (!admin && p.received) throw new Problem('The organiser already has your money. Message them to cancel.');
   store.removePerson(p);
 }
@@ -107,7 +133,7 @@ function view(movie, people, admin, device) {
   delete m.key;
   return {
     movie: m, admin,
-    people: people.map(p => ({ id: p.id, name: p.name, size: p.size, paid: p.paid, received: p.received, mine: !!device && p.device === device, free: !p.device })),
+    people: people.map(p => ({ id: p.id, name: p.name, size: p.size, paid: p.paid, received: p.received, mine: isMine(p, device), free: !p.device })),
   };
 }
 
@@ -118,6 +144,17 @@ function findPerson(people, id) {
   const p = people.find(x => x.id === id);
   if (!p) throw new Problem('That name is no longer on the list.');
   return p;
+}
+function isMine(p, device) {
+  return !!device && (p.device === device || p.device === CLAIMED + device);
+}
+// Counts requests in 10-minute blocks. Practice mode has no cache and needs no limit.
+function slowDown(name, max) {
+  if (typeof CacheService === 'undefined') return;
+  const cache = CacheService.getScriptCache(), slot = name + '-' + Math.floor(Date.now() / 600000);
+  const n = Number(cache.get(slot)) || 0;
+  if (n >= max) throw new Problem('Too many tries. Please wait 10 minutes.');
+  cache.put(slot, String(n + 1), 900);
 }
 function needAdmin(admin) {
   if (!admin) throw new Problem('Only the organiser can do this.');
@@ -132,8 +169,12 @@ function cleanText(v, max) {
   return Array.from(String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u2069]/g, ' ').replace(/\s+/g, ' ').replace(/^[\s=+\-@']+/, '')).slice(0, max).join('').trim();
 }
 function cleanName(v) {
-  const name = cleanText(v, 40);
-  if (!name) throw new Problem('Please write a name.');
+  // Names are copied into the WhatsApp group, so they must not be able to carry
+  // a phone number, a link, a fake tick or formatting.
+  let name = cleanText(v, 80).replace(/[^\p{L}\p{M}\p{N} .'’()&-]/gu, ' ').replace(/(\p{M}{4})\p{M}+/gu, '$1').replace(/\.(?=\S)/g, '. ');
+  if ((name.match(/\p{N}/gu) || []).length > 2) name = name.replace(/\p{N}/gu, ' ');
+  name = cleanText(name, 40);
+  if (!/\p{L}/u.test(name)) throw new Problem('Please write a name, using letters.');
   return name;
 }
 function cleanSize(v) {
@@ -151,8 +192,8 @@ function cleanMovie(m) {
     organiser: cleanText(m.organiser, 40), seats: Number(m.seats) || 0, note: cleanText(m.note, 300),
   };
   if (!out.title) throw new Problem('Please write the movie name.');
-  if (!/^\d{4}-\d\d-\d\d$/.test(out.date)) throw new Problem('Please choose the date.');
-  if (!/^\d\d:\d\d$/.test(out.time)) throw new Problem('Please choose the time.');
+  if (!/^\d{4}-\d\d-\d\d$/.test(out.date) || isNaN(new Date(out.date + 'T12:00:00'))) throw new Problem('Please choose the date.');
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(out.time)) throw new Problem('Please choose the time.');
   if (!out.theatre) throw new Problem('Please write the theatre.');
   if (!(out.price >= 0 && out.price <= 500)) throw new Problem('Please check the ticket price.');
   if (!/^\d{9}$/.test(out.bizum)) throw new Problem('The Bizum number needs 9 digits.');
@@ -175,7 +216,10 @@ function doGet() {
 function doPost(e) {
   let lock;
   try {
-    const req = JSON.parse(e.postData.contents);
+    const body = e.postData.contents;
+    if (body.length > 100000) throw new Problem('That is too much text.');
+    const req = JSON.parse(body);
+    if (!req || typeof req !== 'object') throw new Problem('Unknown request.');
     if (req.action !== 'get') {
       lock = LockService.getScriptLock();
       if (!lock.tryLock(20000)) throw new Problem('Lots of people are saving right now. Please try again.');

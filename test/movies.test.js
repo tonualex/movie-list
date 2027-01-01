@@ -56,7 +56,7 @@ test('an imported list grows the sheet and can be claimed once', () => {
   const id = d.movie.id, person = d.people[1].id;
   assert.equal(g.post({ action: 'claim', id, device: A, person }).people[1].mine, true);
   assert.ok(g.post({ action: 'claim', id, device: B, person }).error);
-  const after = g.post({ action: 'remove', id, device: A, person }).people;
+  const after = g.post({ action: 'remove', id, key: d.key, person }).people;
   assert.equal(after.length, 59);
   assert.ok(!after.some(p => p.name === 'P1'));
 });
@@ -65,7 +65,7 @@ test('bad input is refused and formulas are defused', () => {
   const { post, id } = setup();
   for (const size of [0, -1, 1.5, 21, 'x']) assert.ok(post({ action: 'join', id, device: A, name: 'X', size }).error);
   assert.ok(post({ action: 'join', id, device: A, name: ' = ', size: 1 }).error);
-  assert.equal(post({ action: 'join', id, device: A, name: '=HYPERLINK("x")', size: 1 }).people[0].name, 'HYPERLINK("x")');
+  assert.equal(post({ action: 'join', id, device: A, name: '=HYPERLINK("x")', size: 1 }).people[0].name, 'HYPERLINK( x )');
   assert.ok(post({ action: 'nope', id }).error);
   assert.ok(post({ action: 'get', id: 'gone' }).error);
   assert.ok(post({ action: 'create', movie: { ...movie, bizum: '123' } }).error);

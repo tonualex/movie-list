@@ -22,7 +22,7 @@ jobs:
         with:
           node-version: 22
       - run: node --test
-      - run: mkdir _site && cp -r index.html setup.html backend.js whatsapp.js icon.svg share.png fonts _site/
+      - run: mkdir _site && cp -r index.html app.js setup.html setup.js backend.js whatsapp.js icon.svg share.png fonts _site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
       - id: deploy
