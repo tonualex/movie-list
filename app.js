@@ -1,5 +1,5 @@
 // The web app address from Google Apps Script (README.md). Empty means practice mode.
-const API = 'https://script.google.com/macros/s/AKfycbzJrIFQEW5MLFQyrC0TsObotiUrBYuHWYr7GTOZ1cEYxPFrtv4wATY0Xd4UST3VCoNnEQ/exec';
+const API = 'https://script.google.com/macros/s/AKfycbz2CVSr8JtlQA0lFqlni3U3SgLbz_MdLexGUJ3e107tECnfi0cQp3-BDCJeuo9xYcb6-Q/exec';
 
 const app = document.getElementById('app'), dlg = document.getElementById('dlg'), toastEl = document.getElementById('toast');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
